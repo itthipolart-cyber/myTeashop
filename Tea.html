@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบบันทึกยอดขายร้านชา</title>
+    <!-- Web App Manifest for PWA -->
+    <link rel="manifest" id="pwa-manifest">
+    <meta name="theme-color" content="#16a34a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600&display=swap');
+        body { font-family: 'Kanit', sans-serif; background-color: #f3f4f6; -webkit-tap-highlight-color: transparent; }
+        .offline-badge { display: none; }
+        body.is-offline .offline-badge { display: inline-flex; }
+        /* Safe area for mobile notches */
+        .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+
+    <!-- Header -->
+    <nav class="bg-green-600 text-white p-4 shadow-lg sticky top-0 z-10">
+        <div class="container mx-auto flex justify-between items-center">
+            <h1 class="text-xl font-bold flex items-center gap-2">
+                🍃 Tea Store POS
+            </h1>
+            <div class="flex items-center gap-4">
+                <span id="sync-status" class="text-sm bg-green-700 px-2 py-1 rounded">Online</span>
+                <button onclick="toggleView('settings')" class="p-2 hover:bg-green-500 rounded-full transition">
+                    ⚙️
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mx-auto p-4 pb-32">
+        
+        <!-- Offline Warning -->
+        <div id="offline-alert" class="hidden mb-4 bg-orange-100 border-l-4 border-orange-500 text-orange-700 p-4" role="alert">
+            <p class="font-bold">ขณะนี้คุณกำลังใช้งานแบบ Offline</p>
+            <p>หน้าเว็บนี้ถูกโหลดจากหน่วยความจำสำรอง คุณสามารถบันทึกยอดขายได้ปกติ</p>
+        </div>
+
+        <!-- Main Sale View -->
+        <div id="view-sale" class="view-content">
+            <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 mb-8">
+                <button onclick="addToCart('ชาไทย', 45)" class="bg-white p-4 rounded-xl shadow-sm hover:shadow-md active:scale-95 transition text-center border border-gray-100">
+                    <div class="text-4xl mb-2">🍹</div>
+                    <div class="font-semibold text-gray-800">ชาไทย</div>
+                    <div class="text-green-600 font-bold">45.-</div>
+                </button>
+                <button onclick="addToCart('ชาเขียว', 45)" class="bg-white p-4 rounded-xl shadow-sm hover:shadow-md active:scale-95 transition text-center border border-gray-100">
+                    <div class="text-4xl mb-2">🍵</div>
+                    <div class="font-semibold text-gray-800">ชาเขียว</div>
+                    <div class="text-green-600 font-bold">45.-</div>
+                </button>
+                <button onclick="addToCart('ชามะนาว', 40)" class="bg-white p-4 rounded-xl shadow-sm hover:shadow-md active:scale-95 transition text-center border border-gray-100">
+                    <div class="text-4xl mb-2">🍋</div>
+                    <div class="font-semibold text-gray-800">ชามะนาว</div>
+                    <div class="text-green-600 font-bold">40.-</div>
+                </button>
+                <button onclick="addToCart('นมสด', 35)" class="bg-white p-4 rounded-xl shadow-sm hover:shadow-md active:scale-95 transition text-center border border-gray-100">
+                    <div class="text-4xl mb-2">🥛</div>
+                    <div class="font-semibold text-gray-800">นมสด</div>
+                    <div class="text-green-600 font-bold">35.-</div>
+                </button>
+            </div>
+
+            <!-- Cart Section -->
+            <div class="bg-white rounded-2xl shadow-lg p-6 max-w-2xl mx-auto border border-gray-100">
+                <h2 class="text-xl font-bold mb-4 border-b pb-2">รายการปัจจุบัน</h2>
+                <div id="cart-items" class="space-y-3 mb-4 min-h-[100px]">
+                    <p class="text-gray-400 text-center py-4">ยังไม่มีรายการสินค้า</p>
+                </div>
+                <div class="flex justify-between items-center text-2xl font-bold text-gray-800 border-t pt-4">
+                    <span>ยอดรวม</span>
+                    <span id="cart-total">0.-</span>
+                </div>
+                <button onclick="confirmSale()" id="btn-confirm" disabled class="w-full mt-6 bg-green-600 text-white py-4 rounded-xl font-bold text-xl disabled:bg-gray-300 disabled:cursor-not-allowed transition shadow-md active:bg-green-700">
+                    บันทึกยอดขาย
+                </button>
+            </div>
+        </div>
+
+        <!-- History View -->
+        <div id="view-history" class="view-content hidden">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-2xl font-bold text-gray-800">ประวัติการขาย</h2>
+                <button onclick="syncToGoogleSheets()" id="btn-sync" class="bg-blue-600 text-white px-4 py-2 rounded-lg font-semibold flex items-center gap-2 active:bg-blue-700">
+                    🔄 Sync ทั้งหมด
+                </button>
+            </div>
+            <div id="history-list" class="space-y-3"></div>
+        </div>
+
+        <!-- Settings View -->
+        <div id="view-settings" class="view-content hidden">
+            <h2 class="text-2xl font-bold mb-6">ตั้งค่าการเชื่อมต่อ</h2>
+            <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
+                <label class="block mb-2 font-semibold text-gray-700">Google Apps Script URL:</label>
+                <input type="text" id="script-url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full p-3 border rounded-xl mb-4 focus:ring-2 focus:ring-green-500 outline-none">
+                <button onclick="saveSettings()" class="w-full bg-gray-800 text-white py-3 rounded-xl font-semibold mb-4">บันทึกการตั้งค่า</button>
+                <button onclick="clearCache()" class="w-full bg-red-50 text-red-600 py-2 rounded-xl text-sm border border-red-100">ล้างข้อมูลทั้งหมดในเครื่อง</button>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Bottom Navigation -->
+    <div class="fixed bottom-0 w-full bg-white border-t flex justify-around p-3 pb-safe shadow-[0_-2px_10px_rgba(0,0,0,0.05)]">
+        <button onclick="toggleView('sale')" id="nav-sale" class="flex flex-col items-center text-green-600">
+            <span class="text-2xl">🛒</span>
+            <span class="text-[10px] font-bold">ขายสินค้า</span>
+        </button>
+        <button onclick="toggleView('history')" id="nav-history" class="flex flex-col items-center text-gray-400">
+            <span class="text-2xl">📋</span>
+            <span class="text-[10px] font-bold">ประวัติ</span>
+        </button>
+    </div>
+
+    <script>
+        // --- 1. Service Worker for TRUE Offline Support ---
+        const swCode = `
+            const CACHE_NAME = 'tea-pos-v1';
+            const ASSETS = [window.location.href];
+            self.addEventListener('install', e => {
+                e.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS)));
+            });
+            self.addEventListener('fetch', e => {
+                e.respondWith(caches.match(e.request).then(res => res || fetch(e.request)));
+            });
+        `;
+        
+        if ('serviceWorker' in navigator) {
+            const blob = new Blob([swCode], { type: 'application/javascript' });
+            navigator.serviceWorker.register(URL.createObjectURL(blob));
+        }
+
+        // --- 2. App Logic ---
+        let cart = [];
+        let salesHistory = JSON.parse(localStorage.getItem('tea_sales_history')) || [];
+        let scriptUrl = localStorage.getItem('tea_script_url') || '';
+
+        document.getElementById('script-url').value = scriptUrl;
+
+        function updateOnlineStatus() {
+            const status = navigator.onLine;
+            document.getElementById('sync-status').innerText = status ? 'Online' : 'Offline';
+            document.getElementById('sync-status').className = status ? 'text-sm bg-green-700 px-2 py-1 rounded' : 'text-sm bg-orange-600 px-2 py-1 rounded';
+            const alertBox = document.getElementById('offline-alert');
+            status ? alertBox.classList.add('hidden') : alertBox.classList.remove('hidden');
+        }
+
+        window.addEventListener('online', updateOnlineStatus);
+        window.addEventListener('offline', updateOnlineStatus);
+        updateOnlineStatus();
+
+        function toggleView(view) {
+            document.querySelectorAll('.view-content').forEach(v => v.classList.add('hidden'));
+            document.getElementById(`view-${view}`).classList.remove('hidden');
+            
+            // Update Nav Color
+            document.getElementById('nav-sale').className = view === 'sale' ? 'flex flex-col items-center text-green-600' : 'flex flex-col items-center text-gray-400';
+            document.getElementById('nav-history').className = view === 'history' ? 'flex flex-col items-center text-green-600' : 'flex flex-col items-center text-gray-400';
+            
+            if(view === 'history') renderHistory();
+        }
+
+        function addToCart(name, price) {
+            cart.push({ name, price, id: Date.now() });
+            renderCart();
+            // Haptic Feedback for mobile if supported
+            if (window.navigator.vibrate) window.navigator.vibrate(50);
+        }
+
+        function removeFromCart(id) {
+            cart = cart.filter(item => item.id !== id);
+            renderCart();
+        }
+
+        function renderCart() {
+            const container = document.getElementById('cart-items');
+            const totalEl = document.getElementById('cart-total');
+            const btnConfirm = document.getElementById('btn-confirm');
+
+            if (cart.length === 0) {
+                container.innerHTML = `<p class="text-gray-400 text-center py-4">ยังไม่มีรายการสินค้า</p>`;
+                totalEl.innerText = '0.-';
+                btnConfirm.disabled = true;
+                return;
+            }
+
+            container.innerHTML = cart.map(item => `
+                <div class="flex justify-between items-center bg-gray-50 p-3 rounded-xl border border-gray-100">
+                    <div>
+                        <span class="font-semibold text-gray-700">${item.name}</span>
+                        <span class="text-green-600 ml-2">${item.price}.-</span>
+                    </div>
+                    <button onclick="removeFromCart(${item.id})" class="text-red-400 hover:text-red-600 p-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                    </button>
+                </div>
+            `).join('');
+
+            const total = cart.reduce((sum, item) => sum + item.price, 0);
+            totalEl.innerText = total + '.-';
+            btnConfirm.disabled = false;
+        }
+
+        function confirmSale() {
+            if (cart.length === 0) return;
+
+            const sale = {
+                timestamp: new Date().toLocaleString('th-TH'),
+                items: cart.map(i => i.name).join(', '),
+                total: cart.reduce((sum, item) => sum + item.price, 0),
+                synced: false,
+                id: Date.now()
+            };
+
+            salesHistory.unshift(sale);
+            localStorage.setItem('tea_sales_history', JSON.stringify(salesHistory));
+            
+            cart = [];
+            renderCart();
+            showToast("✅ บันทึกยอดขายแล้ว (ในเครื่อง)");
+        }
+
+        function renderHistory() {
+            const container = document.getElementById('history-list');
+            if (salesHistory.length === 0) {
+                container.innerHTML = `<div class="text-center py-10 text-gray-400">ยังไม่มีประวัติการขาย</div>`;
+                return;
+            }
+
+            container.innerHTML = salesHistory.map(sale => `
+                <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 ${sale.synced ? 'border-green-500' : 'border-orange-500'}">
+                    <div class="flex justify-between items-start">
+                        <div class="flex-1">
+                            <div class="text-[10px] text-gray-400 uppercase font-bold">${sale.timestamp}</div>
+                            <div class="font-semibold text-gray-700 leading-tight">${sale.items}</div>
+                        </div>
+                        <div class="text-right ml-4">
+                            <div class="font-bold text-green-600 text-lg">${sale.total}.-</div>
+                            <div class="text-[9px] px-1.5 py-0.5 rounded-full inline-block ${sale.synced ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700'} font-bold">
+                                ${sale.synced ? 'SYNCED' : 'WAITING'}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function syncToGoogleSheets() {
+            if (!scriptUrl) {
+                showToast("❌ ยังไม่ได้ตั้งค่า URL", "bg-red-500");
+                return;
+            }
+
+            const pendingSales = salesHistory.filter(s => !s.synced);
+            if (pendingSales.length === 0) {
+                showToast("ไม่มีข้อมูลใหม่ให้ส่ง");
+                return;
+            }
+
+            const btnSync = document.getElementById('btn-sync');
+            btnSync.disabled = true;
+            btnSync.innerText = "กำลังส่ง...";
+
+            let successCount = 0;
+
+            for (let sale of pendingSales) {
+                try {
+                    await fetch(scriptUrl, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(sale)
+                    });
+                    sale.synced = true;
+                    successCount++;
+                } catch (e) { console.error(e); }
+            }
+
+            localStorage.setItem('tea_sales_history', JSON.stringify(salesHistory));
+            renderHistory();
+            btnSync.disabled = false;
+            btnSync.innerText = "🔄 Sync ทั้งหมด";
+            showToast(`🚀 ส่งข้อมูลสำเร็จ ${successCount} รายการ`);
+        }
+
+        function saveSettings() {
+            const url = document.getElementById('script-url').value;
+            localStorage.setItem('tea_script_url', url);
+            scriptUrl = url;
+            showToast("💾 บันทึกการตั้งค่าแล้ว");
+        }
+
+        function clearCache() {
+            if(confirm("คุณต้องการล้างข้อมูลยอดขายทั้งหมดในเครื่องใช่หรือไม่? (ข้อมูลที่ยังไม่ Sync จะหายไป)")) {
+                localStorage.removeItem('tea_sales_history');
+                salesHistory = [];
+                renderHistory();
+                showToast("ล้างข้อมูลสำเร็จ");
+            }
+        }
+
+        function showToast(msg, bgColor = "bg-gray-800") {
+            const toast = document.createElement('div');
+            toast.className = `fixed bottom-24 left-1/2 -translate-x-1/2 ${bgColor} text-white px-6 py-3 rounded-full shadow-2xl z-50 text-sm font-medium transition-all duration-300 transform scale-90 opacity-0`;
+            toast.innerText = msg;
+            document.body.appendChild(toast);
+            
+            setTimeout(() => {
+                toast.classList.remove('scale-90', 'opacity-0');
+                toast.classList.add('scale-100', 'opacity-100');
+            }, 10);
+
+            setTimeout(() => {
+                toast.classList.add('scale-90', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 2500);
+        }
+
+        // Generate PWA Manifest on the fly
+        const manifest = {
+            name: "Tea Store POS",
+            short_name: "TeaPOS",
+            start_url: ".",
+            display: "standalone",
+            background_color: "#f3f4f6",
+            theme_color: "#16a34a",
+            icons: [{ src: "https://cdn-icons-png.flaticon.com/512/5029/5029193.png", sizes: "512x512", type: "image/png" }]
+        };
+        document.getElementById('pwa-manifest').setAttribute('href', 'data:application/json;base64,' + btoa(JSON.stringify(manifest)));
+    </script>
+</body>
+</html>
